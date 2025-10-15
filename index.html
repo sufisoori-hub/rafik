@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="manifest" href="manifest.json">
+<script>
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('service-worker.js')
+      .then(() => console.log('Service Worker Registered'));
+  }
+</script>
+  <title>Cart Rent Dashboard</title>
+  <style>
+    /* === Modern Responsive Dashboard with Light/Dark Mode === */
+    :root{
+      --bg:#f4f6fb;--panel:#ffffff;--text:#111827;--muted:#6b7280;
+      --accent:#2563eb;--card-shadow:0 8px 24px rgba(15,23,42,0.06);
+      --glass:rgba(255,255,255,0.65);
+    }
+    body.dark{
+      --bg:#0b0f1a;--panel:#0f1724;--text:#e6eef8;--muted:#9ca3af;
+      --accent:#60a5fa;--card-shadow:0 12px 28px rgba(2,6,23,0.6);
+      --glass:rgba(255,255,255,0.03);
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{
+      font-family: "Inter", system-ui, sans-serif;
+      background: var(--bg);color: var(--text);padding:24px;
+      transition: all .3s ease;
+    }
+    .app{max-width:1100px;margin:0 auto;}
+    header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:10px}
+    header h1{color:var(--accent);font-size:24px;margin:0}
+    header p{font-size:13px;color:var(--muted)}
+    .actions{display:flex;gap:10px}
+    button{cursor:pointer;border:none;border-radius:10px;padding:10px 14px;font-family:inherit;transition:.2s}
+    .primary{background:var(--accent);color:#fff;box-shadow:0 6px 18px rgba(37,99,235,.14)}
+    .ghost{background:transparent;border:1px solid rgba(0,0,0,.05);color:var(--muted)}
+    .ghost:hover{background:rgba(0,0,0,0.04)}
+    .summary-row{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+    .metric{flex:1;min-width:180px;padding:18px;background:var(--panel);
+      border-radius:14px;box-shadow:var(--card-shadow);}
+    .metric-title{font-size:13px;color:var(--muted);margin-bottom:8px}
+    .metric-value{font-size:20px;font-weight:600}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:20px}
+    .card{background:var(--panel);border-radius:14px;padding:18px;box-shadow:var(--card-shadow);
+      transition:transform .18s ease, box-shadow .2s ease;position:relative}
+    .card:hover{transform:translateY(-5px);box-shadow:0 20px 40px rgba(2,6,23,0.12)}
+    .card h3{color:var(--accent);margin-bottom:6px}
+    .card p{margin:6px 0;font-size:14px;color:var(--muted)}
+    .actions-inline{position:absolute;top:10px;right:10px;display:flex;gap:6px}
+    .icon-btn{background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:16px}
+    .footer{text-align:center;margin-top:24px;color:var(--muted);font-size:13px}
+
+    /* modal */
+    .modal{position:fixed;inset:0;background:rgba(2,6,23,0.35);
+      backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;z-index:100}
+    .hidden{display:none}
+    .modal-card{width:100%;max-width:760px;background:var(--panel);
+      border-radius:14px;padding:20px;box-shadow:var(--card-shadow);}
+    .modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+    .row{display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+    .row input{flex:1;padding:10px;border-radius:8px;border:1px solid rgba(0,0,0,0.06);background:transparent;color:var(--text)}
+    .id-grid{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:10px}
+    .id-item{flex:1;min-width:200px;background:rgba(0,0,0,0.02);padding:10px;border-radius:10px}
+    .id-item input[type=text]{width:100%;margin-top:6px;padding:8px;border:1px solid rgba(0,0,0,0.06);border-radius:8px}
+    .form-actions{display:flex;justify-content:flex-end;gap:10px}
+    @media(max-width:520px){body{padding:14px}.row{flex-direction:column}.id-grid{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Cart Rent Dashboard</h1>
+        <p>Manage all tenants easily</p>
+      </div>
+      <div class="actions">
+        <button id="themeToggle" class="ghost">🌙 Dark</button>
+        <button id="addBtn" class="primary">+ Add Tenant</button>
+      </div>
+    </header>
+
+    <section class="summary-row">
+      <div class="metric"><div class="metric-title">Monthly Collection</div><div class="metric-value">₹ <span id="totalCollection">0</span></div></div>
+      <div class="metric"><div class="metric-title">Total Pending</div><div class="metric-value">₹ <span id="totalPending">0</span></div></div>
+      <div class="metric"><div class="metric-title">Tenants</div><div class="metric-value"><span id="totalTenants">0</span></div></div>
+    </section>
+
+    <main>
+      <div id="tenantList" class="grid"></div>
+    </main>
+
+    <footer class="footer">
+      © <span id="year"></span> Cart Rent • Local data only
+    </footer>
+  </div>
+
+  <!-- Modal -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modalTitle">Add Tenant</h2>
+        <button id="closeModal" class="icon-btn">✕</button>
+      </div>
+
+      <form id="tenantForm">
+        <input type="hidden" id="editIndex">
+        <div class="row">
+          <input id="name" placeholder="Name" required>
+          <input id="address" placeholder="Address">
+        </div>
+        <div class="row">
+          <input id="rent" type="number" placeholder="Rent (₹)">
+          <input id="pending" type="number" placeholder="Pending (₹)">
+        </div>
+        <div class="row">
+          <input id="location" placeholder="Location">
+          <input id="dueDate" type="date">
+        </div>
+
+        <div class="id-grid">
+          <label class="id-item"><input type="checkbox" id="aadhar"> Aadhar <input id="aadharNum" placeholder="Aadhar Number"></label>
+          <label class="id-item"><input type="checkbox" id="pan"> PAN <input id="panNum" placeholder="PAN Number"></label>
+          <label class="id-item"><input type="checkbox" id="dl"> DL <input id="dlNum" placeholder="DL Number"></label>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="primary">Save</button>
+          <button type="button" id="cancelBtn" class="ghost">Cancel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <audio id="alarmSound" src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg" preload="auto"></audio>
+
+  <script>
+    const LS_KEY='cart_rent_tenants_v1';let tenants=JSON.parse(localStorage.getItem(LS_KEY)||'[]');
+    const tList=document.getElementById('tenantList'),totalC=document.getElementById('totalCollection'),
+    totalP=document.getElementById('totalPending'),totalT=document.getElementById('totalTenants'),
+    year=document.getElementById('year');year.textContent=new Date().getFullYear();
+    const modal=document.getElementById('modal'),addBtn=document.getElementById('addBtn'),
+    closeModal=document.getElementById('closeModal'),cancelBtn=document.getElementById('cancelBtn'),
+    form=document.getElementById('tenantForm'),editIndex=document.getElementById('editIndex');
+    const inputs={name:document.getElementById('name'),address:document.getElementById('address'),rent:document.getElementById('rent'),
+    pending:document.getElementById('pending'),location:document.getElementById('location'),dueDate:document.getElementById('dueDate'),
+    aadhar:document.getElementById('aadhar'),aadharNum:document.getElementById('aadharNum'),pan:document.getElementById('pan'),
+    panNum:document.getElementById('panNum'),dl:document.getElementById('dl'),dlNum:document.getElementById('dlNum')};
+
+    const themeToggle=document.getElementById('themeToggle'),THEME_KEY='cart_rent_theme';
+    function initTheme(){const s=localStorage.getItem(THEME_KEY);if(s==='dark'){document.body.classList.add('dark');themeToggle.textContent='☀️ Light';}}
+    themeToggle.onclick=()=>{document.body.classList.toggle('dark');const d=document.body.classList.contains('dark');
+      themeToggle.textContent=d?'☀️ Light':'🌙 Dark';localStorage.setItem(THEME_KEY,d?'dark':'light');};
+
+    function openModal(i=null){modal.classList.remove('hidden');
+      if(i!==null){document.getElementById('modalTitle').textContent='Edit Tenant';populateForm(i);editIndex.value=i;}
+      else{document.getElementById('modalTitle').textContent='Add Tenant';form.reset();editIndex.value='';}}
+    function closeModalFn(){modal.classList.add('hidden');form.reset();editIndex.value='';}
+    addBtn.onclick=()=>openModal();closeModal.onclick=closeModalFn;cancelBtn.onclick=closeModalFn;
+
+    form.onsubmit=(e)=>{e.preventDefault();
+      const d={name:inputs.name.value.trim()||'Unnamed',address:inputs.address.value.trim()||'',rent:+inputs.rent.value||0,
+      pending:+inputs.pending.value||0,location:inputs.location.value.trim()||'',dueDate:inputs.dueDate.value||'',
+      idProofs:{aadhar:inputs.aadhar.checked,aadharNum:inputs.aadharNum.value.trim(),
+        pan:inputs.pan.checked,panNum:inputs.panNum.value.trim(),dl:inputs.dl.checked,dlNum:inputs.dlNum.value.trim()}};
+      const i=editIndex.value;if(i){tenants[i]=d;}else tenants.push(d);
+      localStorage.setItem(LS_KEY,JSON.stringify(tenants));closeModalFn();render();scheduleNotifications();};
+
+    function render(){tList.innerHTML='';let col=0,pen=0;
+      tenants.forEach((t,i)=>{const m=(t.rent||0)-(t.pending||0);col+=m;pen+=(t.pending||0);
+        const pf=[];if(t.idProofs?.aadhar)pf.push('Aadhar:'+t.idProofs.aadharNum);
+        if(t.idProofs?.pan)pf.push('PAN:'+t.idProofs.panNum);
+        if(t.idProofs?.dl)pf.push('DL:'+t.idProofs.dlNum);
+        const c=document.createElement('div');c.className='card';c.innerHTML=`
+        <div class='actions-inline'>
+          <button class='icon-btn' onclick='editT(${i})'>✏️</button>
+          <button class='icon-btn' onclick='delT(${i})'>🗑️</button></div>
+        <h3>${t.name}</h3>
+        <p><b>Address:</b> ${t.address||'-'}</p>
+        <p><b>Rent:</b> ₹${t.rent} • <b>Pending:</b> ₹${t.pending}</p>
+        <p><b>Collected:</b> ₹${m}</p>
+        <p><b>Location:</b> ${t.location||'-'}</p>
+        <p><b>Due:</b> ${t.dueDate||'-'}</p>
+        <p><b>ID Proofs:</b> ${pf.length?pf.join(', '):'None'}</p>`;
+        tList.appendChild(c);});
+      totalC.textContent=col;totalP.textContent=pen;totalT.textContent=tenants.length;}
+
+    function populateForm(i){const t=tenants[i];
+      inputs.name.value=t.name;inputs.address.value=t.address;inputs.rent.value=t.rent;
+      inputs.pending.value=t.pending;inputs.location.value=t.location;inputs.dueDate.value=t.dueDate;
+      inputs.aadhar.checked=!!t.idProofs?.aadhar;inputs.aadharNum.value=t.idProofs?.aadharNum||'';
+      inputs.pan.checked=!!t.idProofs?.pan;inputs.panNum.value=t.idProofs?.panNum||'';
+      inputs.dl.checked=!!t.idProofs?.dl;inputs.dlNum.value=t.idProofs?.dlNum||'';}
+
+    window.editT=(i)=>openModal(i);
+    window.delT=(i)=>{if(confirm('Delete this tenant?')){tenants.splice(i,1);
+      localStorage.setItem(LS_KEY,JSON.stringify(tenants));render();}}
+
+    function scheduleNotifications(){tenants.forEach(t=>{
+      if(!("Notification" in window))return;if(Notification.permission!=="granted")Notification.requestPermission();
+      if(!t.dueDate)return;const d=new Date(t.dueDate+'T09:00:00');const now=new Date();const diff=d-now;
+      if(diff>0&&diff<1000*60*60*24*365){setTimeout(()=>{
+        if(Notification.permission==="granted"){
+          new Notification('Rent Due',{body:`${t.name}'s rent is due today.`});
+          document.getElementById('alarmSound').play().catch(()=>{});
+        }},diff);}
+    });}
+
+    initTheme();render();scheduleNotifications();
+  </script>
+</body>
+</html>
